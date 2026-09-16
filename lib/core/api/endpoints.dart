@@ -6,7 +6,7 @@ class Endpoints {
   // static const String baseUrl = "http://192.168.8.141:8000/api";
   //https://food-app-9pfa.onrender.com/api/
   static const String baseUrl =
-      "https://inclusion-stranger-imperial-sterling.trycloudflare.com/api";
+      "https://cognitive-historical-missouri-iii.trycloudflare.com/api";
   // static const String baseUrl = "http://192.168.137.1:8000/api";
   // هام جداً: في الطرفية (Terminal) يجب تشغيل السيرفر بهذا الأمر:
   // php artisan serve --host=0.0.0.0

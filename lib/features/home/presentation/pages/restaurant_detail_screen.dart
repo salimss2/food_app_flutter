@@ -7,7 +7,6 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import '../../../../core/widgets/custom_background.dart';
 import '../../../../providers/cart_provider.dart';
 import '../../../../providers/favorites_provider.dart';
@@ -55,8 +54,6 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen> {
 
   static const int dealsCategoryId = -999;
 
-  @override
-  // 🌟 أضف هذه الدالة
   Future<void> _fetchRestaurantDetails() async {
     try {
       // 1. جلب التوكن من الذاكرة
@@ -260,7 +257,7 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen> {
                             padding: const EdgeInsets.symmetric(horizontal: 20),
                             child: Column(
                               children: [
-                                _buildRestaurantInfoCard(),
+                                _buildRestaurantInfoCard(dataSource),
                                 const SizedBox(height: 20),
                                 _buildStatusAndPriceRow(isClosed),
                               ],
@@ -582,7 +579,42 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen> {
   // ===========================================================================
   // 2. بطاقة معلومات المطعم
   // ===========================================================================
-  Widget _buildRestaurantInfoCard() {
+  Widget _buildRestaurantInfoCard(Map<String, dynamic> dataSource) {
+    final String restaurantName =
+        dataSource['name']?.toString() ??
+        widget.restaurantData['name']?.toString() ??
+        "restaurant_name_unavailable".tr();
+
+    final String restaurantAddress =
+        dataSource['address']?.toString() ??
+        widget.restaurantData['address']?.toString() ??
+        "restaurant_location".tr();
+
+    final double rating = double.tryParse(
+      (dataSource['rating'] ??
+       dataSource['average_rating'] ??
+       dataSource['rate'] ??
+       dataSource['rating_score'] ??
+       widget.restaurantData['rating'] ??
+       widget.restaurantData['average_rating'] ??
+       widget.restaurantData['rate'] ??
+       '0.0').toString(),
+    ) ?? 0.0;
+
+    final int ratingCount = int.tryParse(
+      (dataSource['rating_count'] ??
+       dataSource['ratings_count'] ??
+       dataSource['reviews_count'] ??
+       dataSource['review_count'] ??
+       dataSource['ratingCount'] ??
+       widget.restaurantData['rating_count'] ??
+       widget.restaurantData['ratings_count'] ??
+       widget.restaurantData['reviews_count'] ??
+       widget.restaurantData['review_count'] ??
+       widget.restaurantData['ratingCount'] ??
+       '0').toString(),
+    ) ?? 0;
+
     return ClipRRect(
       borderRadius: BorderRadius.circular(20),
       child: BackdropFilter(
@@ -612,8 +644,7 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          widget.restaurantData['name'] ??
-                              "restaurant_name_unavailable".tr(),
+                          restaurantName,
                           style: GoogleFonts.cairo(
                             color: Colors.white,
                             fontSize: 22,
@@ -631,7 +662,7 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen> {
                             const SizedBox(width: 5),
                             Expanded(
                               child: Text(
-                                "restaurant_location".tr(),
+                                restaurantAddress,
                                 style: GoogleFonts.cairo(
                                   color: Colors.white54,
                                   fontSize: 12,
@@ -670,13 +701,43 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Row(
-                    children: List.generate(
-                      5,
-                      (index) => const Padding(
-                        padding: EdgeInsets.only(left: 4),
-                        child: Icon(Icons.star, color: Colors.amber, size: 18),
+                    children: [
+                      Row(
+                        children: List.generate(
+                          5,
+                          (index) {
+                            final starPosition = index + 1;
+                            IconData icon;
+                            if (rating >= starPosition) {
+                              icon = Icons.star_rounded;
+                            } else if (rating >= starPosition - 0.5) {
+                              icon = Icons.star_half_rounded;
+                            } else {
+                              icon = Icons.star_outline_rounded;
+                            }
+                            return Padding(
+                              padding: const EdgeInsets.only(left: 4),
+                              child: Icon(
+                                icon,
+                                color: (rating >= starPosition - 0.5)
+                                    ? const Color(0xFFFFC107)
+                                    : Colors.white24,
+                                size: 20,
+                              ),
+                            );
+                          },
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 6),
+                      Text(
+                        rating > 0 ? rating.toStringAsFixed(1) : "0.0",
+                        style: GoogleFonts.cairo(
+                          color: const Color(0xFFFFC107),
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
                   ),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
@@ -689,8 +750,9 @@ class _RestaurantDetailScreenState extends State<RestaurantDetailScreen> {
                           height: 1,
                         ),
                       ),
+                      const SizedBox(height: 2),
                       Text(
-                        "(652)",
+                        "$ratingCount ${"ratings_unit".tr()}",
                         style: GoogleFonts.cairo(
                           color: Colors.white,
                           fontSize: 14,

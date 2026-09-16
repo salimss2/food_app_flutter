@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:carousel_slider/carousel_slider.dart';
 import 'dart:ui'; // <-- هام جداً لتأثير الزجاج
 import 'package:customer_app/features/auth/presentation/bloc/auth_bloc.dart';
@@ -39,10 +38,10 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
-  int _selectedIndex = 0;
 
   // الحالة لتتبع القسم المختار لفلترة المطاعم
   String _selectedCategoryFilter = "";
+  dynamic _selectedCategory;
 
   String? _currentAddress;
 
@@ -98,7 +97,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   // ===========================================================================
-  // قائمة الأقسام (تم التعديل هنا لاستخدام الأيقونات بدلاً من الصور)
+  // قائمة الأقسام
   // ===========================================================================
   List<dynamic> _categories = [];
   bool _isLoadingCategories = true;
@@ -106,11 +105,50 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   Future<void> _fetchCategories() async {
     try {
-      final response = await DioClient().dio.get(Endpoints.categories);
-      if (response.statusCode == 200 && response.data['data'] != null) {
+      dynamic response;
+      try {
+        response = await DioClient().dio.get(Endpoints.categories);
+      } catch (_) {
+        // Fallback to /v1/categories if app-categories is not found
+        response = await DioClient().dio.get("${Endpoints.baseUrl}/v1/categories");
+      }
+
+      if (response.statusCode == 200 && response.data != null) {
+        final rawData = response.data;
+        List<dynamic> list = [];
+        if (rawData is List) {
+          list = rawData;
+        } else if (rawData['data'] is List) {
+          list = rawData['data'];
+        } else if (rawData['categories'] is List) {
+          list = rawData['categories'];
+        }
+
+        // Ensure home_business is present if not already in the list
+        final hasHomeBusiness = list.any((cat) {
+          final slug = (cat is Map ? (cat['slug'] ?? cat['name'] ?? '') : cat.toString())
+              .toString()
+              .toLowerCase();
+          return slug.contains('home_business') || slug.contains('منزلية');
+        });
+
+        if (!hasHomeBusiness) {
+          list = [
+            {
+              "id": "home_business",
+              "name": "home_business",
+              "slug": "home_business",
+              "name_ar": "متاجر منزلية",
+              "name_en": "Home Business",
+              "icon": "storefront",
+            },
+            ...list,
+          ];
+        }
+
         if (mounted) {
           setState(() {
-            _categories = response.data['data'];
+            _categories = list;
             _isLoadingCategories = false;
           });
         }
@@ -124,8 +162,53 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       }
     } catch (e) {
       if (mounted) {
+        // Fallback default categories if network fails
         setState(() {
-          _categoriesError = "Error loading categories";
+          _categories = [
+            {
+              "id": "home_business",
+              "name": "home_business",
+              "slug": "home_business",
+              "name_ar": "متاجر منزلية",
+              "name_en": "Home Business",
+              "icon": "storefront",
+            },
+            {
+              "id": "fast_food",
+              "name": "fast_food",
+              "slug": "fast_food",
+              "name_ar": "وجبات سريعة",
+              "name_en": "Fast Food",
+            },
+            {
+              "id": "desserts",
+              "name": "desserts",
+              "slug": "desserts",
+              "name_ar": "حلويات",
+              "name_en": "Desserts",
+            },
+            {
+              "id": "cafe",
+              "name": "cafe",
+              "slug": "cafe",
+              "name_ar": "كافيه",
+              "name_en": "Cafe",
+            },
+            {
+              "id": "grills",
+              "name": "grills",
+              "slug": "grills",
+              "name_ar": "مشويات",
+              "name_en": "Grills",
+            },
+            {
+              "id": "popular",
+              "name": "popular",
+              "slug": "popular",
+              "name_ar": "شعبي",
+              "name_en": "Traditional",
+            },
+          ];
           _isLoadingCategories = false;
         });
       }
@@ -257,6 +340,276 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   // ===========================================================================
+  // Category Helpers (Localization & Dynamic Icons)
+  // ===========================================================================
+  String _getCategoryTitle(dynamic category) {
+    if (category == null) return "all".tr();
+    if (category is String) {
+      final clean = category.trim();
+      if (clean.isEmpty || clean == "all" || clean == "الكل") return "all".tr();
+      if (clean == "home_business" || clean == "home_projects") return "home_business".tr();
+      final translated = clean.toLowerCase().tr();
+      if (translated != clean.toLowerCase()) return translated;
+      return clean;
+    }
+    if (category is Map) {
+      final isAr = context.locale.languageCode == 'ar';
+      if (isAr && category['name_ar'] != null && category['name_ar'].toString().trim().isNotEmpty) {
+        return category['name_ar'].toString();
+      }
+      if (!isAr && category['name_en'] != null && category['name_en'].toString().trim().isNotEmpty) {
+        return category['name_en'].toString();
+      }
+      final slug = (category['slug'] ?? category['name'] ?? '').toString().toLowerCase().trim();
+      if (slug == 'home_business' || slug == 'home-business' || slug == 'home_projects' || slug == 'متاجر منزلية' || slug == 'مشاريع منزلية') {
+        return isAr ? "متاجر منزلية" : "Home Business";
+      }
+      if (slug == 'fast_food' || slug == 'fast-food' || slug == 'وجبات سريعة') {
+        return isAr ? "وجبات سريعة" : "Fast Food";
+      }
+      if (slug == 'desserts' || slug == 'dessert' || slug == 'sweets' || slug == 'حلويات') {
+        return isAr ? "حلويات" : "Desserts";
+      }
+      if (slug == 'cafe' || slug == 'coffee' || slug == 'كافيه' || slug == 'مقهى' || slug == 'قهوة') {
+        return isAr ? "كافيه" : "Cafe";
+      }
+      if (slug == 'grills' || slug == 'grill' || slug == 'مشويات') {
+        return isAr ? "مشويات" : "Grills";
+      }
+      if (slug == 'popular' || slug == 'traditional' || slug == 'شعبي') {
+        return isAr ? "شعبي" : "Traditional";
+      }
+      if (slug == 'pizza' || slug == 'بيتزا') {
+        return isAr ? "بيتزا" : "Pizza";
+      }
+      if (slug == 'seafood' || slug == 'fish' || slug == 'مأكولات بحرية') {
+        return isAr ? "مأكولات بحرية" : "Seafood";
+      }
+      if (slug == 'healthy' || slug == 'صحي') {
+        return isAr ? "صحي" : "Healthy";
+      }
+      if (slug == 'breakfast' || slug == 'فطور') {
+        return isAr ? "فطور" : "Breakfast";
+      }
+      if (slug == 'supermarket' || slug == 'سوبرماركت') {
+        return isAr ? "سوبرماركت" : "Supermarket";
+      }
+      if (slug == 'grocery' || slug == 'بقالة') {
+        return isAr ? "بقالة" : "Grocery";
+      }
+      if (slug == 'all' || slug == 'الكل') {
+        return "all".tr();
+      }
+
+      final trVal = slug.tr();
+      if (trVal != slug) return trVal;
+
+      return category['name']?.toString() ?? category['title']?.toString() ?? slug;
+    }
+    return category.toString();
+  }
+
+  IconData _getCategoryIconData(dynamic category) {
+    String slug = '';
+    if (category is Map) {
+      slug = (category['slug'] ?? category['name'] ?? category['icon'] ?? '').toString().toLowerCase().trim();
+    } else if (category is String) {
+      slug = category.toLowerCase().trim();
+    }
+
+    if (slug.contains('home_business') ||
+        slug.contains('home-business') ||
+        slug.contains('home_projects') ||
+        slug.contains('منزلية') ||
+        slug.contains('store') ||
+        slug.contains('متجر')) {
+      return Icons.storefront_outlined;
+    }
+    if (slug.contains('fast_food') ||
+        slug.contains('fast-food') ||
+        slug.contains('burger') ||
+        slug.contains('برجر') ||
+        slug.contains('وجبات سريعة')) {
+      return Icons.lunch_dining_rounded;
+    }
+    if (slug.contains('dessert') ||
+        slug.contains('sweet') ||
+        slug.contains('حلويات') ||
+        slug.contains('حلى') ||
+        slug.contains('حلا') ||
+        slug.contains('كيك') ||
+        slug.contains('cake') ||
+        slug.contains('bakery') ||
+        slug.contains('مخبوزات')) {
+      return Icons.cake_outlined;
+    }
+    if (slug.contains('cafe') ||
+        slug.contains('coffee') ||
+        slug.contains('كافيه') ||
+        slug.contains('مقهى') ||
+        slug.contains('قهوة')) {
+      return Icons.local_cafe_outlined;
+    }
+    if (slug.contains('drink') ||
+        slug.contains('مشروبات') ||
+        slug.contains('juice') ||
+        slug.contains('عصير') ||
+        slug.contains('beverage')) {
+      return Icons.local_drink_outlined;
+    }
+    if (slug.contains('grill') ||
+        slug.contains('bbq') ||
+        slug.contains('مشويات') ||
+        slug.contains('مشاوي') ||
+        slug.contains('كباب')) {
+      return Icons.outdoor_grill_outlined;
+    }
+    if (slug.contains('popular') ||
+        slug.contains('traditional') ||
+        slug.contains('شعبي') ||
+        slug.contains('مندي') ||
+        slug.contains('مضغوط')) {
+      return Icons.rice_bowl_outlined;
+    }
+    if (slug.contains('pizza') || slug.contains('بيتزا')) {
+      return Icons.local_pizza_outlined;
+    }
+    if (slug.contains('seafood') ||
+        slug.contains('fish') ||
+        slug.contains('بحري') ||
+        slug.contains('سمك') ||
+        slug.contains('أسماك')) {
+      return Icons.set_meal_outlined;
+    }
+    if (slug.contains('healthy') ||
+        slug.contains('صحي') ||
+        slug.contains('دايت') ||
+        slug.contains('salad') ||
+        slug.contains('سلطة')) {
+      return Icons.eco_outlined;
+    }
+    if (slug.contains('breakfast') ||
+        slug.contains('فطور') ||
+        slug.contains('إفطار')) {
+      return Icons.free_breakfast_outlined;
+    }
+    if (slug.contains('supermarket') ||
+        slug.contains('grocery') ||
+        slug.contains('بقالة') ||
+        slug.contains('سوبرماركت')) {
+      return Icons.local_grocery_store_outlined;
+    }
+    if (slug == 'all' || slug == 'الكل') {
+      return Icons.apps_rounded;
+    }
+
+    return Icons.restaurant_rounded;
+  }
+
+  Widget _buildCategoryIconWidget(dynamic category, bool isDark) {
+    String? imageUrl;
+    if (category is Map) {
+      if (category['image'] != null && category['image'].toString().startsWith('http')) {
+        imageUrl = category['image'].toString();
+      } else if (category['image_url'] != null && category['image_url'].toString().startsWith('http')) {
+        imageUrl = category['image_url'].toString();
+      } else if (category['icon'] != null && category['icon'].toString().startsWith('http')) {
+        imageUrl = category['icon'].toString();
+      }
+    }
+
+    final fallbackIcon = _getCategoryIconData(category);
+
+    if (imageUrl != null && imageUrl.isNotEmpty) {
+      return CachedNetworkImage(
+        imageUrl: imageUrl,
+        width: 35,
+        height: 35,
+        fit: BoxFit.contain,
+        placeholder: (c, u) => Icon(
+          fallbackIcon,
+          color: isDark ? Colors.white70 : Colors.black87,
+          size: 35,
+        ),
+        errorWidget: (c, u, e) => Icon(
+          fallbackIcon,
+          color: isDark ? Colors.white70 : Colors.black87,
+          size: 35,
+        ),
+      );
+    }
+
+    return Icon(
+      fallbackIcon,
+      color: isDark ? Colors.white.withOpacity(0.85) : Colors.black87,
+      size: 35,
+    );
+  }
+
+  bool _isCategorySelected(dynamic category) {
+    if (category == null || category == 'all' || (category is Map && (category['slug'] == 'all' || category['id'] == 'all'))) {
+      return _selectedCategory == null && (_selectedCategoryFilter.isEmpty || _selectedCategoryFilter == 'all');
+    }
+
+    if (_selectedCategory == null && _selectedCategoryFilter.isEmpty) {
+      return false;
+    }
+
+    if (_selectedCategory == category) return true;
+
+    final targetSlug = (category is Map ? (category['slug'] ?? category['name'] ?? category['id']) : category)
+        .toString()
+        .toLowerCase()
+        .trim();
+    final targetId = (category is Map ? category['id']?.toString() : category.toString())
+        ?.toLowerCase()
+        .trim();
+
+    final currentSlug = (_selectedCategory is Map
+            ? (_selectedCategory['slug'] ?? _selectedCategory['name'] ?? _selectedCategory['id'])
+            : _selectedCategoryFilter)
+        .toString()
+        .toLowerCase()
+        .trim();
+    final currentId = (_selectedCategory is Map ? _selectedCategory['id']?.toString() : _selectedCategoryFilter)
+        ?.toLowerCase()
+        .trim();
+
+    if (targetSlug.isNotEmpty && targetSlug == currentSlug) return true;
+    if (targetId != null && targetId.isNotEmpty && targetId == currentId) return true;
+
+    return false;
+  }
+
+  void _onCategoryTapped(dynamic category) {
+    if (category == null || category == 'all' || (category is Map && (category['slug'] == 'all' || category['id'] == 'all'))) {
+      setState(() {
+        _selectedCategory = null;
+        _selectedCategoryFilter = "";
+      });
+      return;
+    }
+
+    final catName = (category is Map ? (category['name'] ?? category['slug']) : category)?.toString();
+
+    if (catName == 'meals') {
+      context.push('/meals-list');
+      return;
+    }
+
+    setState(() {
+      if (_isCategorySelected(category)) {
+        // Toggle off -> reset to All
+        _selectedCategory = null;
+        _selectedCategoryFilter = "";
+      } else {
+        _selectedCategory = category;
+        _selectedCategoryFilter = (category is Map ? (category['slug'] ?? category['name'] ?? category['id']) : category).toString();
+      }
+    });
+  }
+
+  // ===========================================================================
   // دالة عرض النافذة المنبثقة (Modal Drawer)
   // ===========================================================================
   void _showAllCategoriesModal() {
@@ -265,6 +618,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       barrierColor: Colors.black.withOpacity(0.4),
       builder: (BuildContext context) {
         final isDark = Theme.of(context).brightness == Brightness.dark;
+        final allItems = [
+          {"id": "all", "slug": "all", "name": "all", "name_ar": "الكل", "name_en": "All"},
+          ..._categories,
+        ];
+
         return Directionality(
           textDirection: context.locale.languageCode == 'ar'
               ? TextDirection.rtl
@@ -345,50 +703,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     crossAxisSpacing: 10,
                                     mainAxisSpacing: 15,
                                   ),
-                              itemCount: _categories.length,
+                              itemCount: allItems.length,
                               itemBuilder: (context, index) {
-                                final category = _categories[index];
+                                final category = allItems[index];
+                                final isSelected = _isCategorySelected(category);
                                 return _buildCategoryItem(
-                                  title: category["name"] ?? '',
-                                  categoryKey: category["name"] ?? '',
-                                  // التعديل هنا لعرض الأيقونة أو الصورة
-                                  child: category["image"] != null
-                                      ? Image.network(
-                                          category["image"],
-                                          width: 35,
-                                          height: 35,
-                                          fit: BoxFit.cover,
-                                          errorBuilder: (c, e, s) => Icon(
-                                            Icons.fastfood_rounded,
-                                            color: isDark
-                                                ? Colors.white
-                                                : Colors.black87,
-                                            size: 35,
-                                          ),
-                                        )
-                                      : Icon(
-                                          Icons.fastfood_rounded,
-                                          color: isDark
-                                              ? Colors.white
-                                              : Colors.black87,
-                                          size: 35,
-                                        ),
+                                  title: _getCategoryTitle(category),
+                                  categoryKey: (category is Map ? (category['slug'] ?? category['name'] ?? category['id']) : category).toString(),
+                                  child: _buildCategoryIconWidget(category, isDark),
+                                  isSelectedOverride: isSelected,
                                   onTap: () {
                                     Navigator.pop(context);
-
-                                    if (category["name"] == "meals") {
-                                      context.push('/meals-list');
-                                    } else {
-                                      setState(() {
-                                        if (_selectedCategoryFilter ==
-                                            category["name"]) {
-                                          _selectedCategoryFilter = "";
-                                        } else {
-                                          _selectedCategoryFilter =
-                                              category["name"] as String;
-                                        }
-                                      });
-                                    }
+                                    _onCategoryTapped(category);
                                   },
                                   isGrid: true,
                                 );
@@ -421,7 +747,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       );
     }
 
-    if (_categoriesError != null) {
+    if (_categoriesError != null && _categories.isEmpty) {
       return SizedBox(
         height: 110,
         child: Center(
@@ -433,33 +759,38 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       );
     }
 
-    if (_categories.isEmpty) {
-      return SizedBox(
-        height: 110,
-        child: Center(
-          child: Text(
-            "no_categories".tr(),
-            style: GoogleFonts.cairo(
-              color: isDark ? Colors.white54 : Colors.black54,
-            ),
-          ),
-        ),
-      );
-    }
+    final isAllSelected = _selectedCategory == null && (_selectedCategoryFilter.isEmpty || _selectedCategoryFilter == "all");
 
     return SizedBox(
       height: 110,
       child: Row(
         children: [
+          // "جميع الأقسام" زر لفتح النافذة
           _buildCategoryItem(
             title: "all_categories".tr(),
-            categoryKey: "all",
+            categoryKey: "modal_all",
             child: Icon(
               Icons.grid_view_rounded,
               color: isDark ? Colors.white.withOpacity(0.8) : Colors.black87,
               size: 35,
             ),
+            isSelectedOverride: false,
             onTap: _showAllCategoriesModal,
+          ),
+
+          // "الكل" زر إعادة التعيين
+          _buildCategoryItem(
+            title: "all".tr(),
+            categoryKey: "all",
+            child: Icon(
+              Icons.apps_rounded,
+              color: isAllSelected
+                  ? const Color(0xFF0F55E8)
+                  : (isDark ? Colors.white.withOpacity(0.8) : Colors.black87),
+              size: 35,
+            ),
+            isSelectedOverride: isAllSelected,
+            onTap: () => _onCategoryTapped('all'),
           ),
 
           Expanded(
@@ -469,40 +800,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               itemCount: _categories.length,
               itemBuilder: (context, index) {
                 final category = _categories[index];
+                final isSelected = _isCategorySelected(category);
                 return _buildCategoryItem(
-                  title: category["name"] ?? '',
-                  categoryKey: category["name"] ?? '',
-                  // التعديل هنا لعرض الأيقونة أو الصورة
-                  child: category["image"] != null
-                      ? Image.network(
-                          category["image"],
-                          width: 35,
-                          height: 35,
-                          fit: BoxFit.cover,
-                          errorBuilder: (c, e, s) => Icon(
-                            Icons.fastfood_rounded,
-                            color: isDark ? Colors.white : Colors.black87,
-                            size: 35,
-                          ),
-                        )
-                      : Icon(
-                          Icons.fastfood_rounded,
-                          color: isDark ? Colors.white : Colors.black87,
-                          size: 35,
-                        ),
-                  onTap: () {
-                    if (category["name"] == "meals") {
-                      context.push('/meals-list');
-                    } else {
-                      setState(() {
-                        if (_selectedCategoryFilter == category["name"]) {
-                          _selectedCategoryFilter = "";
-                        } else {
-                          _selectedCategoryFilter = category["name"] as String;
-                        }
-                      });
-                    }
-                  },
+                  title: _getCategoryTitle(category),
+                  categoryKey: (category is Map ? (category['slug'] ?? category['name'] ?? category['id']) : category).toString(),
+                  child: _buildCategoryIconWidget(category, isDark),
+                  isSelectedOverride: isSelected,
+                  onTap: () => _onCategoryTapped(category),
                 );
               },
             ),
@@ -518,9 +822,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     required Widget child,
     required VoidCallback onTap,
     bool isGrid = false,
+    bool? isSelectedOverride,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final isSelected = _selectedCategoryFilter == categoryKey;
+    final isSelected = isSelectedOverride ?? _isCategorySelected(categoryKey);
     return GestureDetector(
       onTap: onTap,
       child: Padding(
@@ -533,14 +838,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               height: 75,
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: isDark
-                    ? const Color(0xFF1E1A34).withOpacity(0.60)
-                    : Colors.white.withOpacity(0.7),
+                color: isSelected
+                    ? (isDark ? const Color(0xFF0F55E8).withOpacity(0.25) : const Color(0xFF0F55E8).withOpacity(0.12))
+                    : (isDark
+                        ? const Color(0xFF1E1A34).withOpacity(0.60)
+                        : Colors.white.withOpacity(0.7)),
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
-                  color: isDark
-                      ? Colors.white.withOpacity(0.1)
-                      : Colors.black.withOpacity(0.05),
+                  color: isSelected
+                      ? const Color(0xFF0F55E8)
+                      : (isDark
+                          ? Colors.white.withOpacity(0.1)
+                          : Colors.black.withOpacity(0.05)),
+                  width: isSelected ? 1.8 : 1.0,
                 ),
               ),
               child: child,
@@ -1552,18 +1862,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     return restaurantsAsyncValue.when(
       data: (allRestaurants) {
-        final displayedRestaurants =
-            (_selectedCategoryFilter.isEmpty ||
-                _selectedCategoryFilter == "all")
+        final displayedRestaurants = (_selectedCategory == null &&
+                (_selectedCategoryFilter.isEmpty ||
+                    _selectedCategoryFilter == "all"))
             ? allRestaurants
             : allRestaurants.where((r) {
-                final searchVal = _selectedCategoryFilter
-                    .toString()
-                    .trim()
-                    .toLowerCase();
-                return r.tags.any(
-                  (tag) =>
-                      tag.toString().trim().toLowerCase().contains(searchVal),
+                return r.matchesCategory(
+                  _selectedCategory ?? _selectedCategoryFilter,
                 );
               }).toList();
 
@@ -1602,6 +1907,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               "address": restaurant.address,
               "distance": restaurant.distance,
               "rating": restaurant.rating,
+              "ratingCount": restaurant.ratingCount,
+              "rating_count": restaurant.ratingCount,
+              "ratings_count": restaurant.ratingCount,
+              "reviews_count": restaurant.ratingCount,
               "isOpen": restaurant.isOpen,
               "imageUrl": restaurant.imageUrl,
               "tags": restaurant.tags,
@@ -1694,17 +2003,39 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             fontSize: 11,
                           ),
                         ),
+                        const SizedBox(height: 4),
                         Row(
-                          children: List.generate(
-                            5,
-                            (starIndex) => Icon(
-                              Icons.star,
-                              color: starIndex < parsedRating.toInt()
-                                  ? Colors.amber
-                                  : Colors.white24,
-                              size: 10,
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(
+                              Icons.star_rounded,
+                              color: Color(0xFFFFC107),
+                              size: 14,
                             ),
-                          ),
+                            const SizedBox(width: 2),
+                            Text(
+                              parsedRating > 0
+                                  ? parsedRating.toStringAsFixed(1)
+                                  : "0.0",
+                              style: GoogleFonts.cairo(
+                                color: isDark ? Colors.white70 : Colors.black87,
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            if (restaurant.ratingCount > 0) ...[
+                              const SizedBox(width: 2),
+                              Text(
+                                "(${restaurant.ratingCount})",
+                                style: GoogleFonts.cairo(
+                                  color:
+                                      isDark ? Colors.white38 : Colors.black45,
+                                  fontSize: 9,
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       ],
                     ),

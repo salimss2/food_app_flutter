@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/api/dio_client.dart';
 import '../../../../core/api/endpoints.dart';
 import '../../../../core/widgets/custom_background.dart';
-import '../../../../models/restaurant_model.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Constants
@@ -339,7 +338,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
   ) {
     final name = restaurant['name']?.toString() ?? 'مطعم';
     final logo = restaurant['logo']?.toString() ?? restaurant['image']?.toString();
-    final restaurantId = restaurant['id']?.toString() ?? '';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 18),
@@ -582,7 +580,21 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
     final name = r['name']?.toString() ?? 'مطعم';
     final address = r['address']?.toString() ?? '';
     final logo = r['logo']?.toString() ?? r['image']?.toString();
-    final rating = double.tryParse(r['rating']?.toString() ?? '0') ?? 0.0;
+    final rating = double.tryParse(
+      (r['rating'] ??
+       r['average_rating'] ??
+       r['rate'] ??
+       r['rating_score'] ??
+       '0.0').toString(),
+    ) ?? 0.0;
+    final ratingCount = int.tryParse(
+      (r['rating_count'] ??
+       r['ratings_count'] ??
+       r['reviews_count'] ??
+       r['review_count'] ??
+       r['ratingCount'] ??
+       '0').toString(),
+    ) ?? 0;
     final isOpen = r['is_open'] == true ||
         r['is_open'] == 1 ||
         r['status']?.toString().toLowerCase() == 'open';
@@ -665,16 +677,35 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                       overflow: TextOverflow.ellipsis,
                     ),
                   const SizedBox(height: 6),
-                  // Stars
+                  // Rating Row
                   Row(
-                    children: List.generate(
-                      5,
-                      (i) => Icon(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
                         Icons.star_rounded,
-                        size: 13,
-                        color: i < rating.round() ? Colors.amber : Colors.white24,
+                        size: 14,
+                        color: Color(0xFFFFC107),
                       ),
-                    ),
+                      const SizedBox(width: 3),
+                      Text(
+                        rating > 0 ? rating.toStringAsFixed(1) : "0.0",
+                        style: GoogleFonts.cairo(
+                          color: isDark ? Colors.white70 : Colors.black87,
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      if (ratingCount > 0) ...[
+                        const SizedBox(width: 3),
+                        Text(
+                          "($ratingCount)",
+                          style: GoogleFonts.cairo(
+                            color: isDark ? Colors.white38 : Colors.black45,
+                            fontSize: 9,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                   if (tags.isNotEmpty) ...[
                     const SizedBox(height: 6),

@@ -1,7 +1,5 @@
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
-import 'dart:ui';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:go_router/go_router.dart'; // <-- استيراد حزمة التوجيه
 import 'package:provider/provider.dart';
@@ -21,10 +19,11 @@ class RestaurantsScreen extends ConsumerStatefulWidget {
 
 class _RestaurantsScreenState extends ConsumerState<RestaurantsScreen> {
   // تم تعيين الاندكس إلى 1 ليكون مطابقاً لزر "البحث / تصفح المطاعم"
-  int _selectedIndex = 1;
+  final int _selectedIndex = 1;
 
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
+  String _selectedCategory = '';
 
   @override
   void dispose() {
@@ -80,7 +79,7 @@ class _RestaurantsScreenState extends ConsumerState<RestaurantsScreen> {
                 // --- شريط التنقل السفلي العائم ---
                 Align(
                   alignment: Alignment.bottomCenter,
-                  child: const SharedBottomNavBar(selectedIndex: 1),
+                  child: SharedBottomNavBar(selectedIndex: _selectedIndex),
                 ),
               ],
             ),
@@ -133,53 +132,85 @@ class _RestaurantsScreenState extends ConsumerState<RestaurantsScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        _buildCategoryItem("home_projects".tr(), Icons.home_rounded, false),
-        _buildCategoryItem("nearest".tr(), Icons.map_rounded, false),
-        _buildCategoryItem("newest".tr(), Icons.new_releases, true),
-        _buildCategoryItem("favorite".tr(), Icons.favorite_rounded, false),
+        _buildCategoryItem(
+          "home_business".tr(),
+          Icons.storefront_outlined,
+          _selectedCategory == 'home_business',
+          () => setState(() => _selectedCategory = _selectedCategory == 'home_business' ? '' : 'home_business'),
+        ),
+        _buildCategoryItem(
+          "nearest".tr(),
+          Icons.map_rounded,
+          _selectedCategory == 'nearest',
+          () => setState(() => _selectedCategory = _selectedCategory == 'nearest' ? '' : 'nearest'),
+        ),
+        _buildCategoryItem(
+          "newest".tr(),
+          Icons.new_releases,
+          _selectedCategory == 'newest',
+          () => setState(() => _selectedCategory = _selectedCategory == 'newest' ? '' : 'newest'),
+        ),
+        _buildCategoryItem(
+          "favorite".tr(),
+          Icons.favorite_rounded,
+          _selectedCategory == 'favorite',
+          () => setState(() => _selectedCategory = _selectedCategory == 'favorite' ? '' : 'favorite'),
+        ),
       ],
     );
   }
 
-  Widget _buildCategoryItem(String title, IconData icon, bool isNew) {
+  Widget _buildCategoryItem(String title, IconData icon, bool isSelected, VoidCallback onTap) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Column(
-      children: [
-        Container(
-          width: 70,
-          height: 70,
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1E1A34).withOpacity(0.6) : Colors.white.withOpacity(0.7),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: isDark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.1)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.2),
-                blurRadius: 10,
-                offset: const Offset(0, 5),
+    return GestureDetector(
+      onTap: onTap,
+      child: Column(
+        children: [
+          Container(
+            width: 70,
+            height: 70,
+            decoration: BoxDecoration(
+              color: isSelected
+                  ? (isDark ? const Color(0xFF0F55E8).withOpacity(0.25) : const Color(0xFF0F55E8).withOpacity(0.12))
+                  : (isDark ? const Color(0xFF1E1A34).withOpacity(0.6) : Colors.white.withOpacity(0.7)),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: isSelected
+                    ? const Color(0xFF0F55E8)
+                    : (isDark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.1)),
+                width: isSelected ? 1.8 : 1.0,
               ),
-            ],
-          ),
-          child: Center(
-            child: Icon(
-              icon,
-              size: 35,
-              color: isNew
-                  ? (isDark ? Colors.purpleAccent : const Color(0xFF0F55E8))
-                  : (isDark ? Colors.white.withOpacity(0.7) : Colors.black87),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.2),
+                  blurRadius: 10,
+                  offset: const Offset(0, 5),
+                ),
+              ],
+            ),
+            child: Center(
+              child: Icon(
+                icon,
+                size: 35,
+                color: isSelected
+                    ? const Color(0xFF0F55E8)
+                    : (isDark ? Colors.white.withOpacity(0.7) : Colors.black87),
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          title,
-          style: GoogleFonts.cairo(
-            color: isDark ? Colors.white : Colors.black87,
-            fontSize: 13,
-            fontWeight: FontWeight.bold,
+          const SizedBox(height: 10),
+          Text(
+            title,
+            style: GoogleFonts.cairo(
+              color: isSelected
+                  ? const Color(0xFF0F55E8)
+                  : (isDark ? Colors.white : Colors.black87),
+              fontSize: 13,
+              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -201,11 +232,32 @@ class _RestaurantsScreenState extends ConsumerState<RestaurantsScreen> {
           );
         }
 
-        final displayedRestaurants = _searchQuery.isEmpty
-            ? allRestaurants
-            : allRestaurants.where((restaurant) {
-                return restaurant.name.toLowerCase().contains(_searchQuery.toLowerCase());
-              }).toList();
+        var displayedRestaurants = allRestaurants;
+
+        // Apply category / tab filter
+        if (_selectedCategory == 'home_business') {
+          displayedRestaurants = displayedRestaurants.where((r) => r.matchesCategory('home_business')).toList();
+        } else if (_selectedCategory == 'favorite') {
+          final favs = Provider.of<FavoritesProvider>(context, listen: true);
+          displayedRestaurants = displayedRestaurants.where((r) => favs.isRestaurantFav(r.id)).toList();
+        } else if (_selectedCategory == 'nearest') {
+          displayedRestaurants = List.of(displayedRestaurants)
+            ..sort((a, b) {
+              final distA = double.tryParse(a.distance.replaceAll(RegExp(r'[^0-9.]'), '')) ?? 0.0;
+              final distB = double.tryParse(b.distance.replaceAll(RegExp(r'[^0-9.]'), '')) ?? 0.0;
+              return distA.compareTo(distB);
+            });
+        } else if (_selectedCategory == 'newest') {
+          displayedRestaurants = List.of(displayedRestaurants.reversed);
+        }
+
+        // Apply search query
+        if (_searchQuery.isNotEmpty) {
+          displayedRestaurants = displayedRestaurants.where((restaurant) {
+            return restaurant.name.toLowerCase().contains(_searchQuery.toLowerCase()) ||
+                restaurant.tags.any((t) => t.toLowerCase().contains(_searchQuery.toLowerCase()));
+          }).toList();
+        }
 
         if (displayedRestaurants.isEmpty) {
           return Center(
@@ -239,6 +291,10 @@ class _RestaurantsScreenState extends ConsumerState<RestaurantsScreen> {
               "address": restaurant.address,
               "distance": restaurant.distance,
               "rating": restaurant.rating,
+              "ratingCount": restaurant.ratingCount,
+              "rating_count": restaurant.ratingCount,
+              "ratings_count": restaurant.ratingCount,
+              "reviews_count": restaurant.ratingCount,
               "isOpen": restaurant.isOpen,
               "imageUrl": restaurant.imageUrl,
               "tags": restaurant.tags,
@@ -305,23 +361,42 @@ class _RestaurantsScreenState extends ConsumerState<RestaurantsScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      "${parsedDistance.toStringAsFixed(1)} " + "km".tr(),
+                      "${parsedDistance.toStringAsFixed(1)} ${"km".tr()}",
                       style: GoogleFonts.cairo(
                         color: isDark ? Colors.white70 : Colors.black87,
                         fontSize: 11,
                       ),
                     ),
+                    const SizedBox(height: 4),
                     Row(
-                      children: List.generate(
-                        5,
-                        (starIndex) => Icon(
-                          Icons.star,
-                          color: starIndex < rating.toInt()
-                              ? Colors.amber
-                              : Colors.white24,
-                          size: 10,
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(
+                          Icons.star_rounded,
+                          color: Color(0xFFFFC107),
+                          size: 14,
                         ),
-                      ),
+                        const SizedBox(width: 2),
+                        Text(
+                          rating > 0 ? rating.toStringAsFixed(1) : "0.0",
+                          style: GoogleFonts.cairo(
+                            color: isDark ? Colors.white70 : Colors.black87,
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        if (restaurant.ratingCount > 0) ...[
+                          const SizedBox(width: 2),
+                          Text(
+                            "(${restaurant.ratingCount})",
+                            style: GoogleFonts.cairo(
+                              color: isDark ? Colors.white38 : Colors.black45,
+                              fontSize: 9,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ],
                 ),
@@ -441,7 +516,7 @@ class _RestaurantsScreenState extends ConsumerState<RestaurantsScreen> {
           child: CircularProgressIndicator(),
         ),
       ),
-      error: (error, StackTrace) => Center(
+      error: (error, stackTrace) => Center(
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 40),
           child: Text(

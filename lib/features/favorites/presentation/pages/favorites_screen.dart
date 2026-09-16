@@ -204,8 +204,21 @@ class _FavoritesScreenState extends State<FavoritesScreen>
     FavoritesProvider fav,
   ) {
     final String name = restaurant['name']?.toString() ?? 'اسم المطعم';
-    final double rating =
-        double.tryParse(restaurant['rating']?.toString() ?? '4.0') ?? 4.0;
+    final double rating = double.tryParse(
+      (restaurant['rating'] ??
+       restaurant['average_rating'] ??
+       restaurant['rate'] ??
+       restaurant['rating_score'] ??
+       '0.0').toString(),
+    ) ?? 0.0;
+    final int ratingCount = int.tryParse(
+      (restaurant['rating_count'] ??
+       restaurant['ratings_count'] ??
+       restaurant['reviews_count'] ??
+       restaurant['review_count'] ??
+       restaurant['ratingCount'] ??
+       '0').toString(),
+    ) ?? 0;
     final bool isOpen = restaurant['isOpen'] ?? true;
 
     final String desc = restaurant['description']?.toString() ?? '';
@@ -254,16 +267,34 @@ class _FavoritesScreenState extends State<FavoritesScreen>
                 ),
                 const SizedBox(height: 8),
                 Row(
-                  children: List.generate(
-                    5,
-                    (starIndex) => Icon(
-                      Icons.star,
-                      color: starIndex < rating.toInt()
-                          ? Colors.amber
-                          : Colors.white24,
-                      size: 10,
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(
+                      Icons.star_rounded,
+                      color: Color(0xFFFFC107),
+                      size: 14,
                     ),
-                  ),
+                    const SizedBox(width: 2),
+                    Text(
+                      rating > 0 ? rating.toStringAsFixed(1) : "0.0",
+                      style: GoogleFonts.cairo(
+                        color: Colors.white70,
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    if (ratingCount > 0) ...[
+                      const SizedBox(width: 2),
+                      Text(
+                        "($ratingCount)",
+                        style: GoogleFonts.cairo(
+                          color: Colors.white38,
+                          fontSize: 9,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ],
             ),
